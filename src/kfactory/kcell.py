@@ -72,7 +72,14 @@ from .cross_section import (
 )
 from .exceptions import DuplicateCellNameError, LockedError, MergeError
 from .geometry import DBUGeometricObject, GeometricObject, UMGeometricObject
-from .instance import DInstance, Instance, ProtoInstance, ProtoTInstance, VInstance
+from .instance import (
+    DInstance,
+    Instance,
+    ProtoInstance,
+    ProtoTInstance,
+    VInstance,
+    insert_vinsts_flat,
+)
 from .instances import (
     DInstances,
     Instances,
@@ -1325,8 +1332,7 @@ class ProtoTKCell[T: (int, float)](ProtoKCell[T, TKCell], ABC):
         """
         if self.locked:
             raise LockedError(self)
-        for vinst in self._base.vinsts:
-            vinst.insert_into_flat(self)
+        insert_vinsts_flat(self, self, kdb.DCplxTrans())
         self._base.vinsts = VInstances()
         self._base.kdb_cell.flatten(False)
         self.instance_infos.clear()
