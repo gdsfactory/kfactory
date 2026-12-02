@@ -1103,6 +1103,7 @@ class VInstance(ProtoInstance[float], UMGeometricObject):
                         cell.shapes(layer).insert(
                             poly.to_dtype(self.cell.kcl.dbu).transformed(trans_)
                         )
+            insert_vinsts_flat(cell, self.cell, trans_)
 
     @overload
     def connect(
@@ -1303,3 +1304,33 @@ class VInstance(ProtoInstance[float], UMGeometricObject):
             "Unnamed instances cannot have an info object. Please name the instance "
             "first with `inst.name=`."
         )
+
+
+def insert_vinsts_flat(
+    target: AnyKCell, kcell: ProtoTKCell[Any], trans: kdb.DCplxTrans
+) -> None:
+    """Insert the virtual instances of a KCell and of all its children flat.
+
+    ``begin_shapes_rec`` and ``kdb.Cell.flatten`` only see real instances, so
+    virtual instances in ``kcell`` or in any cell below it would otherwise be
+    lost when ``kcell`` is flattened or inserted flat.
+
+    Args:
+        target: The cell to insert the shapes into.
+        kcell: The cell whose virtual instances are inserted.
+        trans: Transformation from ``kcell`` to ``target``.
+    """
+    for vinst in kcell.vinsts:
+        vinst.insert_into_flat(target, trans=trans)
+    kcl = kcell.kcl
+    dbu = kcl.dbu
+    to_um = kdb.DCplxTrans(dbu)
+    from_um = kdb.DCplxTrans(1 / dbu)
+    it = kdb.RecursiveInstanceIterator(kcl.layout, kcell.kdb_cell)
+    while not it.at_end():
+        tkcell = kcl.tkcells.get(it.inst_cell().cell_index())
+        if tkcell is not None and tkcell.vinsts:
+            dtrans = to_um * kdb.DCplxTrans(it.trans() * it.inst_trans()) * from_um
+            for vinst in tkcell.vinsts:
+                vinst.insert_into_flat(target, trans=trans * dtrans)
+        it.next()

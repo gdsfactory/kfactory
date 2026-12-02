@@ -123,3 +123,71 @@ def test_vinst_copy() -> None:
 
     assert len(c2.vinsts) == 1
     assert c2.vinsts[0].cell is vk
+
+
+def _square_cells(
+    kcl: kf.KCLayout, layers: Layers
+) -> tuple[kf.KCell, kf.KCell, kf.KCell]:
+    """c3 holds c2 as a real and a virtual instance; c2 holds c1 the same way."""
+    c1 = kcl.kcell("flat_square")
+    c1.shapes(layers.WG).insert(kf.kdb.DBox(1))
+    c2 = kcl.kcell("flat_level1")
+    (c2 << c1).dmovex(-10)
+    c2.create_vinst(c1).dmovex(10)
+    c3 = kcl.kcell("flat_level2")
+    (c3 << c2).dmovey(10)
+    c3.create_vinst(c2).dmovey(-10)
+    return c1, c2, c3
+
+
+def _centers(c: kf.KCell, layer: kf.kdb.LayerInfo) -> list[tuple[float, float]]:
+    region = kf.kdb.Region(c.begin_shapes_rec(c.kcl.layer(layer))).merged()
+    return sorted(
+        (
+            round(p.bbox().to_dtype(c.kcl.dbu).center().x, 3),
+            round(p.bbox().to_dtype(c.kcl.dbu).center().y, 3),
+        )
+        for p in region.each()
+    )
+
+
+def test_flatten_keeps_nested_virtual_instances(
+    kcl: kf.KCLayout, layers: Layers
+) -> None:
+    _, _, c3 = _square_cells(kcl, layers)
+    c3.flatten()
+    assert not c3.vinsts
+    assert len(c3.insts) == 0
+    assert _centers(c3, layers.WG) == [(-10, -10), (-10, 10), (10, -10), (10, 10)]
+
+
+def test_flatten_keeps_virtual_instances_in_arrays(
+    kcl: kf.KCLayout, layers: Layers
+) -> None:
+    _, c2, _ = _square_cells(kcl, layers)
+    top = kcl.kcell("flat_array")
+    top.create_inst(c2, na=2, nb=1, a=kf.kdb.Vector(0, 5000), b=kf.kdb.Vector(0, 0))
+    top.create_inst(c2, kf.kdb.Trans(1, False, 100_000, 0))
+    top.flatten()
+    assert _centers(top, layers.WG) == [
+        (-10, 0),
+        (-10, 5),
+        (10, 0),
+        (10, 5),
+        (100, -10),
+        (100, 10),
+    ]
+
+
+def test_insert_into_flat_keeps_nested_virtual_instances(
+    kcl: kf.KCLayout, layers: Layers
+) -> None:
+    _, _, c3 = _square_cells(kcl, layers)
+    target = kcl.kcell("flat_target")
+    kf.VInstance(c3, kf.kdb.DCplxTrans(1, 0, False, 100, 0)).insert_into_flat(target)
+    assert _centers(target, layers.WG) == [
+        (90, -10),
+        (90, 10),
+        (110, -10),
+        (110, 10),
+    ]
