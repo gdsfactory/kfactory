@@ -159,6 +159,11 @@ def fill_tiled(
     """
     c = KCell(base=c.base)
     fill_cell = KCell(base=fill_cell.base)
+    # Inputs are traversed when registering geometry and constructing the expression.
+    fill_layers = tuple(fill_layers)
+    fill_regions = tuple(fill_regions)
+    exclude_layers = tuple(exclude_layers)
+    exclude_regions = tuple(exclude_regions)
     if n_threads is None:
         n_threads = config.n_threads
     tp = kdb.TilingProcessor()
@@ -178,34 +183,26 @@ def fill_tiled(
     tp.tile_border(*tile_border)
 
     layer_names: list[str] = []
-    for _layer, _ in fill_layers:
-        layer_name = (
-            f"layer{_layer.name}"
-            if _layer.is_named()
-            else f"layer_{_layer.layer}_{_layer.datatype}"
-        )
+    for i, (_layer, _) in enumerate(fill_layers):
+        layer_name = f"fill_layer{i}"
         tp.input(layer_name, c.kcl.layout, c.cell_index(), _layer)
         layer_names.append(layer_name)
 
     region_names: list[str] = []
     for i, (r, _) in enumerate(fill_regions):
-        region_name = f"region{i}"
+        region_name = f"fill_region{i}"
         tp.input(region_name, r)
         region_names.append(region_name)
 
     exlayer_names: list[str] = []
-    for _layer, _ in exclude_layers:
-        layer_name = (
-            f"layer{_layer.name}"
-            if _layer.is_named()
-            else f"layer_{_layer.layer}_{_layer.datatype}"
-        )
+    for i, (_layer, _) in enumerate(exclude_layers):
+        layer_name = f"exclude_layer{i}"
         tp.input(layer_name, c.kcl.layout, c.cell_index(), _layer)
         exlayer_names.append(layer_name)
 
     exregion_names: list[str] = []
     for i, (r, _) in enumerate(exclude_regions):
-        region_name = f"region{i}"
+        region_name = f"exclude_region{i}"
         tp.input(region_name, r)
         exregion_names.append(region_name)
 

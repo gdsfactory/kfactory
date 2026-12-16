@@ -183,3 +183,33 @@ def test_cover_warns_when_sizing_inverted(layers: Layers, kcl: kf.KCLayout) -> N
         cover_region=cover_r,
         fc_bbox_sizing=(25, 50),  # inverted: 2nd > 1st triggers warning
     )
+
+
+def test_fill_tiled_accepts_one_shot_regions_with_keepout(
+    kcl: kf.KCLayout, layers: Layers
+) -> None:
+    fill = kcl.kcell("iterable_fill_chip")
+    fill.shapes(layers.WGCLAD).insert(kf.kdb.Box(0, 0, 100, 100))
+    fill_region = [(kf.kdb.Region(kf.kdb.Box(0, 0, 1000, 1000)), 0.0)]
+    keepout = [(kf.kdb.Region(kf.kdb.Box(300, 300, 700, 700)), 0.0)]
+
+    def placements(name: str, one_shot: bool) -> kf.kdb.Region:
+        c = kcl.kcell(name)
+        c.shapes(layers.WG).insert(kf.kdb.Box(0, 0, 1000, 1000))
+        fill_tiled(
+            c,
+            fill,
+            fill_regions=iter(fill_region) if one_shot else fill_region,
+            exclude_regions=iter(keepout) if one_shot else keepout,
+            n_threads=1,
+        )
+        return kf.kdb.Region(c.begin_shapes_rec(kcl.layout.layer(layers.WGCLAD)))
+
+    expected = placements("region_list", False)
+    assert not expected.is_empty()
+    assert expected.area() == 840_000
+    assert (expected & keepout[0][0]).is_empty()
+    actual = placements("region_iterator", True)
+    assert not actual.is_empty()
+    assert (actual & keepout[0][0]).is_empty()
+    assert (expected ^ actual).is_empty()
